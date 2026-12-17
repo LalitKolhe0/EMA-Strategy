@@ -1,5 +1,4 @@
 import streamlit as st
-import hmac
 from storage import Storage
 from engine import screen
 st.set_page_config(page_title='EMA Strategy',layout='wide')
@@ -14,20 +13,18 @@ with st.sidebar:
     tf=st.selectbox('Timeframe',['All','15M','30M','1H','4H','1D','1W'])
     threshold=st.number_input('EMA threshold (%)',min_value=.05,max_value=20.,value=1.,step=.05)
     scan=st.button('Scan stocks')
-    with st.expander('Admin'):
-        password=st.text_input('Admin password',type='password')
-        expected=st.secrets.get('ADMIN_PASSWORD','')
-        if expected and hmac.compare_digest(password,expected):
-            if not st.secrets.get('ALLOW_DATA_UPDATES',False): st.warning('Data updates disabled pending data-use permission.')
-            else:
-                full=st.checkbox('Full refresh')
-                if st.button('Update historical data'):
-                    from update import run
-                    status=st.empty()
-                    n,errors=run(store,full,status.write)
-                    st.write(f'{n} valid stock/timeframe pairs; {len(errors)} issues')
-                    if errors: st.text('\n'.join(errors))
-                    snapshot.clear()
+    st.subheader('Data update')
+    if not st.secrets.get('ALLOW_DATA_UPDATES',False):
+        st.warning('Data updates disabled pending data-use permission.')
+    else:
+        full=st.checkbox('Full refresh')
+        if st.button('Update historical data'):
+            from update import run
+            status=st.empty()
+            n,errors=run(store,full,status.write)
+            st.write(f'{n} valid stock/timeframe pairs; {len(errors)} issues')
+            if errors: st.text('\n'.join(errors))
+            snapshot.clear()
 if scan: snapshot.clear()
 try: data=snapshot()
 except Exception: st.error('Storage unavailable.'); st.stop()
@@ -35,4 +32,4 @@ if data is None or data.empty: st.info('No scan snapshot yet. An administrator m
 st.caption(f"Snapshot: {data.updated.iloc[0]} · {len(data)} valid stock/timeframe pairs")
 if tf!='All': data=data[data.Timeframe==tf]
 for title,table in zip(['Converging stocks','Compressed stocks'],screen(data,threshold)):
-    st.subheader(title); st.dataframe(table,hide_index=True,use_container_width=True,column_config={'EMA spread %':st.column_config.NumberColumn(format='%.2f%%')})
+    st.subheader(title); st.dataframe(table,hide_index=True,alt=f'{title} ranked by EMA spread',column_config={'EMA spread %':st.column_config.NumberColumn(format='%.2f%%')})
